@@ -1,0 +1,36 @@
+# Local sandboxed run: docs/browser-server.md#local-sandbox
+name: learnharness
+
+services:
+  egress:
+    image: docker.io/library/alpine:3.22
+    command: ["sh", "/egress-firewall.sh"]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    volumes:
+      - ./docker/egress-firewall.sh:/egress-firewall.sh:ro
+    ports:
+      - "127.0.0.1:${LH_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 2s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    image: ghcr.io/watacoso/learnharness:${LH_TAG:-latest}
+    network_mode: service:egress
+    depends_on:
+      egress: { condition: service_healthy }
+    userns_mode: keep-id:uid=1000,gid=1000
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:size=512m
+    shm_size: 256m
+    mem_limit: 3g
+    pids_limit: 512
+    volumes:
+      - ${LH_HOST_DATA:?set LH_HOST_DATA to the host data folder}:/data
+    restart: unless-stopped
